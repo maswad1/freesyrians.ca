@@ -4,7 +4,7 @@ from math import cos, sin, pi
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
+ASSETS = ROOT.parent / "myfolders" / "assets"
 IMAGES = ASSETS / "images"
 ASSETS.mkdir(parents=True, exist_ok=True)
 pieces = [Image.open(IMAGES / f"hero-eagle-flag-{i}.webp").convert("RGB") for i in (1, 2, 3, 4)]
