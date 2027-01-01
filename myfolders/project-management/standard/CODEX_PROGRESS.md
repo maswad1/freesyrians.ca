@@ -1,8 +1,9 @@
 # Codex progress
 
-Maintained by Codex at each implementation checkpoint.
+Maintained by Codex at implementation checkpoints.
 
-- Issue #1 on `codex/issue-1-repository-standard`.
-- Moved site files and approved media into the two-folder layout. Added an artifact builder with an explicit media list.
-- Verified that the currently published Pages source is the root of `main`. The baseline contains 22 HTML pages with no unresolved local HTML links or fragments.
-- Next: add regression checks, document the owner-controlled Pages cutover, and verify the rebuilt artifact against the baseline.
+- Issue [#1](https://github.com/maswad1/freesyrians.ca/issues/1) on `codex/issue-1-repository-standard`.
+- Completed the two-folder migration, deployment artifact, repository instructions, and consolidated documentation.
+- The 50-file artifact matches the public inputs from `d3bb35e` byte for byte. Local checks passed for 22 HTML pages, 26 browser routes at two viewport widths, keyboard-operated English and Arabic navigation, RTL, event registration links, and all four generated share assets.
+- Pages still uses `main:/`. The cloud proxy blocked live DNS and HTTPS verification. See [Technical Setup](TECHNICAL_SETUP.md) for the owner-only cutover and rollback steps.
+- Next: review PR checks and obtain explicit owner approval before the Pages source change, merge, and manual release.
