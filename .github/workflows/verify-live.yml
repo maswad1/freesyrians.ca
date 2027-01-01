@@ -1,0 +1,100 @@
+name: Verify live FreeSyrians.ca
+on:
+  push:
+    branches: [codex/verify-live-pages]
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 49234b0c17952fb1c53a10b5ed8efa7b08add618
+          persist-credentials: false
+      - run: python3 codex/tooling/build_site.py
+      - name: Check public DNS, HTTPS and deployed content
+        run: |
+          python3 - <<'PY'
+          from concurrent.futures import ThreadPoolExecutor
+          import json
+          from pathlib import Path
+          import socket
+          import ssl
+          from urllib.parse import quote, urlencode, urlsplit
+          from urllib.request import urlopen
+
+          apex = "freesyrians.ca"
+          www = "www." + apex
+          errors = []
+
+          def record(name, check):
+              try:
+                  print(f"::notice title={name}::{check()}", flush=True)
+              except Exception as exc:
+                  errors.append(name)
+                  print(f"::error title={name}::{exc}", flush=True)
+
+          def dns(host, kind):
+              query = urlencode({"name": host, "type": kind})
+              with urlopen("https://dns.google/resolve?" + query, timeout=15) as response:
+                  data = json.load(response)
+              assert data["Status"] == 0, data
+              return {item["data"] for item in data.get("Answer", []) if item["type"] == kind}
+
+          def apex_dns():
+              addresses = dns(apex, 1)
+              assert addresses == {f"185.199.{n}.153" for n in range(108, 112)}, addresses
+              return ", ".join(sorted(addresses))
+
+          def www_dns():
+              aliases = dns(www, 5)
+              assert aliases == {"maswad1.github.io."}, aliases
+              addresses = dns(www, 1)
+              assert addresses, "www CNAME does not resolve to an IPv4 address"
+              return f"{', '.join(aliases)} resolves to {', '.join(sorted(addresses))}"
+
+          def tls(host):
+              context = ssl.create_default_context()
+              with socket.create_connection((host, 443), timeout=15) as conn:
+                  with context.wrap_socket(conn, server_hostname=host) as client:
+                      cert = client.getpeercert()
+                      issuer = dict(field for group in cert["issuer"] for field in group)
+                      return f"{client.version()}, trusted certificate issued by {issuer.get('commonName')}, expires {cert['notAfter']}"
+
+          root = Path("codex/dist")
+          def request(start, file):
+              with urlopen(start, timeout=15) as response:
+                  final = urlsplit(response.url)
+                  assert response.status == 200, response.status
+                  assert final.scheme == "https" and final.hostname in {apex, www}, response.url
+                  assert response.read() == file.read_bytes(), "Response differs from the deployed artifact"
+                  return response.url
+
+          def files():
+              paths = sorted(path for path in root.rglob("*") if path.is_file() and path.name != "CNAME")
+              routes = [(str(path.relative_to(root)), path) for path in paths]
+              routes += [(route.removesuffix("index.html"), path)
+                         for route, path in routes if route.endswith("index.html") and path.name == "index.html"]
+              def check(item):
+                  route, path = item
+                  try:
+                      request(f"https://{apex}/{quote(route)}", path)
+                  except Exception as exc:
+                      return f"/{route}: {exc}"
+              with ThreadPoolExecutor(max_workers=8) as pool:
+                  failures = [failure for failure in pool.map(check, routes) if failure]
+              assert not failures, " | ".join(failures)
+              return f"{len(paths)} public files matched byte for byte across {len(routes)} HTTPS URLs"
+
+          record("Apex DNS", apex_dns)
+          record("WWW DNS", www_dns)
+          for host in (apex, www):
+              record(f"TLS {host}", lambda: tls(host))
+              for scheme in ("http", "https"):
+                  start = f"{scheme}://{host}/"
+                  record(start, lambda: f"HTTP 200 on {request(start, root / 'index.html')}")
+          record("Live site files", files)
+          raise SystemExit(bool(errors))
+          PY
